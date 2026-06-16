@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BAFU Browser - Process Data Viewer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>🌍 BAFU Process Data Browser</h1>
+        
+        <p>Browse and explore the Swiss Federal Administration's eco-inventory database (BAFU:20XY). This tool allows you to view process data in a human-readable format.</p>
+        
+        <div class="selector">
+            <h2>Select Process Data</h2>
+            
+            <div style="margin-bottom: 15px;">
+                <label for="version-select">Database Version:</label>
+                <select id="version-select">
+                    <option value="">Loading...</option>
+                </select>
+            </div>
+            
+            <div style="margin-bottom: 15px;">
+                <label for="format-select">Data Format:</label>
+                <select id="format-select">
+                    <option value="">Loading...</option>
+                </select>
+            </div>
+            
+            <div style="margin-bottom: 15px;">
+                <label for="file-select">Process File:</label>
+                <select id="file-select">
+                    <option value="">Select a version and format first...</option>
+                </select>
+            </div>
+            
+            <button id="load-button" disabled>Load Process</button>
+        </div>
+        
+        <div id="content">
+            <p class="loading">Initializing... Please wait.</p>
+        </div>
+    </div>
+    
+    <script src="script.js"></script>
+</body>
+</html>
