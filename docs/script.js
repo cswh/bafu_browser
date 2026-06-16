@@ -1,5 +1,5 @@
-// Global variable to store available files
-let availableFiles = [];
+// Global variables
+let manifest = null;
 let currentFilePath = '';
 
 // DOM elements
@@ -8,14 +8,19 @@ const formatSelect = document.getElementById('format-select');
 const fileSelect = document.getElementById('file-select');
 const loadButton = document.getElementById('load-button');
 const contentDiv = document.getElementById('content');
-const rawXmlDiv = document.getElementById('raw-xml');
-const parsedContentDiv = document.getElementById('parsed-content');
 
 // Initialize the page
 async function init() {
     try {
+        // Load manifest file
+        const manifestResponse = await fetch('./manifest.json');
+        if (!manifestResponse.ok) {
+            throw new Error('Failed to load manifest file');
+        }
+        manifest = await manifestResponse.json();
+        
         // Populate version dropdown
-        const versions = ['bafu_2025_v1', 'bafu_2025_v2'];
+        const versions = Object.keys(manifest.versions).sort();
         versions.forEach(version => {
             const option = document.createElement('option');
             option.value = version;
@@ -24,7 +29,8 @@ async function init() {
         });
 
         // Populate format dropdown
-        const formats = ['ecospold1', 'ILCD'];
+        const firstVersion = versions[0];
+        const formats = Object.keys(manifest.versions[firstVersion]).sort();
         formats.forEach(format => {
             const option = document.createElement('option');
             option.value = format;
@@ -44,6 +50,7 @@ async function init() {
 
     } catch (error) {
         showError('Initialization error: ' + error.message);
+        console.error('Init error:', error);
     }
 }
 
@@ -53,57 +60,47 @@ async function loadFiles() {
         const version = versionSelect.value;
         const format = formatSelect.value;
         
+        if (!version || !format) {
+            fileSelect.innerHTML = '<option value="">Select version and format first...</option>';
+            contentDiv.innerHTML = '<p class="info-box">Please select a database version and data format to view available files.</p>';
+            loadButton.disabled = true;
+            return;
+        }
+        
         // Clear existing options
         fileSelect.innerHTML = '<option value="">Select a file...</option>';
         
         // Show loading state
         contentDiv.innerHTML = '<p class="loading">Loading available files...</p>';
         
-        // Fetch the directory listing
-        const response = await fetch(`./data/${version}/${format}/`);
+        // Get files from manifest
+        const files = manifest.versions[version]?.[format] || [];
         
-        if (!response.ok) {
-            throw new Error(`Failed to load files: ${response.status} ${response.statusText}`);
+        if (files.length === 0) {
+            contentDiv.innerHTML = '<p class="error">No XML files found for the selected version and format.</p>';
+            loadButton.disabled = true;
+            return;
         }
 
-        // Parse the response (this will be HTML directory listing)
-        const html = await response.text();
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(html, 'text/html');
-        
-        // Extract file links from the directory listing
-        const links = doc.querySelectorAll('a[href$=".xml"]');
-        availableFiles = [];
-        
-        links.forEach(link => {
-            const href = link.getAttribute('href');
-            if (href && href.endsWith('.xml')) {
-                const filePath = `./data/${version}/${format}/${href}`;
-                const displayName = href.replace('process_', '').replace('.xml', '');
-                availableFiles.push({ path: filePath, name: displayName, fullName: href });
-                
-                const option = document.createElement('option');
-                option.value = filePath;
-                option.textContent = displayName;
-                fileSelect.appendChild(option);
-            }
+        // Populate file dropdown
+        files.forEach(file => {
+            const filePath = `./data/${version}/${format}/${file}`;
+            const displayName = file.replace(/^process_/, '').replace(/\.xml$/, '');
+            
+            const option = document.createElement('option');
+            option.value = filePath;
+            option.textContent = displayName;
+            fileSelect.appendChild(option);
         });
 
-        // Sort files alphabetically
-        availableFiles.sort((a, b) => a.name.localeCompare(b.name));
-        
         // Update content
-        if (availableFiles.length === 0) {
-            contentDiv.innerHTML = '<p class="error">No XML files found in the selected directory.</p>';
-        } else {
-            contentDiv.innerHTML = `<p class="info-box">Found <strong>${availableFiles.length}</strong> XML files in <strong>${version}/${format}</strong>. Select a file and click "Load" to view its content.</p>`;
-        }
-
-        loadButton.disabled = availableFiles.length === 0;
+        contentDiv.innerHTML = `<p class="info-box">Found <strong>${files.length}</strong> XML files in <strong>${version}/${format}</strong>. Select a file and click "Load" to view its content.</p>`;
+        loadButton.disabled = false;
 
     } catch (error) {
         showError('Error loading files: ' + error.message);
         loadButton.disabled = true;
+        console.error('Load files error:', error);
     }
 }
 
@@ -139,6 +136,7 @@ async function loadSelectedFile() {
 
     } catch (error) {
         showError('Error loading file: ' + error.message);
+        console.error('Load file error:', error);
     }
 }
 
@@ -172,8 +170,8 @@ function displayContent(xmlDoc, xmlText) {
         // Update the content div
         contentDiv.innerHTML = `
             <div class="tabs">
-                <button class="tab-button active" onclick="showTab('parsed')">Parsed View</button>
-                <button class="tab-button" onclick="showTab('raw')">Raw XML</button>
+                <button class="tab-button active" onclick="showTab(event, 'parsed')">Parsed View</button>
+                <button class="tab-button" onclick="showTab(event, 'raw')">Raw XML</button>
             </div>
             <div id="parsed-content" class="tab-content">${parsedHtml}</div>
             <div id="raw-xml" class="tab-content" style="display:none;"><pre>${escapeHtml(xmlText)}</pre></div>
@@ -181,6 +179,7 @@ function displayContent(xmlDoc, xmlText) {
 
     } catch (error) {
         showError('Error displaying content: ' + error.message);
+        console.error('Display error:', error);
     }
 }
 
@@ -355,7 +354,7 @@ function buildFlowDataTree(xmlDoc) {
 }
 
 // Tab switching functionality
-function showTab(tabName) {
+function showTab(event, tabName) {
     const buttons = document.querySelectorAll('.tab-button');
     const contents = document.querySelectorAll('.tab-content');
     
@@ -370,10 +369,6 @@ function showTab(tabName) {
     event.target.classList.add('active');
     document.getElementById(tabName).style.display = 'block';
 }
-
-// Make functions globally available
-window.showTab = showTab;
-window.toggleSection = toggleSection;
 
 // Toggle section visibility
 function toggleSection(element) {
@@ -399,6 +394,10 @@ function escapeHtml(text) {
     div.textContent = text;
     return div.innerHTML;
 }
+
+// Make functions globally available
+window.showTab = showTab;
+window.toggleSection = toggleSection;
 
 // Initialize when DOM is loaded
 if (document.readyState === 'loading') {
