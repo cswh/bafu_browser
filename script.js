@@ -9,6 +9,38 @@ const fileSelect = document.getElementById('file-select');
 const loadButton = document.getElementById('load-button');
 const contentDiv = document.getElementById('content');
 
+// Helper function to get URL parameters
+function getUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    return {
+        version: params.get('version') || '',
+        format: params.get('format') || '',
+        file: params.get('file') || ''
+    };
+}
+
+// Helper function to update URL parameters without reloading
+function updateUrlParams(version, format, file) {
+    const params = new URLSearchParams();
+    if (version) params.set('version', version);
+    if (format) params.set('format', format);
+    if (file) params.set('file', file);
+    
+    const newUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.pushState({}, '', newUrl);
+}
+
+// Helper function to set dropdown value
+function setDropdownValue(selectElement, value) {
+    for (let i = 0; i < selectElement.options.length; i++) {
+        if (selectElement.options[i].value === value) {
+            selectElement.selectedIndex = i;
+            return true;
+        }
+    }
+    return false;
+}
+
 // Initialize the page
 async function init() {
     try {
@@ -39,18 +71,80 @@ async function init() {
         });
 
         // Load files when version or format changes
-        versionSelect.addEventListener('change', loadFiles);
-        formatSelect.addEventListener('change', loadFiles);
+        versionSelect.addEventListener('change', () => {
+            updateUrlParams(versionSelect.value, formatSelect.value, '');
+            loadFiles();
+        });
+        formatSelect.addEventListener('change', () => {
+            updateUrlParams(versionSelect.value, formatSelect.value, '');
+            loadFiles();
+        });
 
         // Load button click handler
-        loadButton.addEventListener('click', loadSelectedFile);
+        loadButton.addEventListener('click', () => {
+            const filePath = fileSelect.value;
+            if (filePath) {
+                // Extract just the filename from the path
+                const parts = filePath.split('/');
+                const fileName = parts[parts.length - 1];
+                updateUrlParams(versionSelect.value, formatSelect.value, fileName);
+                loadSelectedFile();
+            }
+        });
 
         // Load files for initial selection
         await loadFiles();
+        
+        // Check URL parameters and restore state
+        const urlParams = getUrlParams();
+        if (urlParams.version || urlParams.format || urlParams.file) {
+            await restoreFromUrlParams(urlParams);
+        }
 
     } catch (error) {
         showError('Initialization error: ' + error.message);
         console.error('Init error:', error);
+    }
+}
+
+// Restore UI state from URL parameters
+async function restoreFromUrlParams(params) {
+    try {
+        // Set version if present
+        if (params.version && setDropdownValue(versionSelect, params.version)) {
+            // Trigger format population
+            const formats = Object.keys(manifest.versions[params.version] || {}).sort();
+            formatSelect.innerHTML = '';
+            formats.forEach(format => {
+                const option = document.createElement('option');
+                option.value = format;
+                option.textContent = format;
+                formatSelect.appendChild(option);
+            });
+            
+            // Set format if present
+            if (params.format && setDropdownValue(formatSelect, params.format)) {
+                await loadFiles();
+                
+                // Set file if present
+                if (params.file) {
+                    // Wait for files to be loaded
+                    setTimeout(() => {
+                        for (let i = 0; i < fileSelect.options.length; i++) {
+                            const optionValue = fileSelect.options[i].value;
+                            if (optionValue.includes(params.file)) {
+                                fileSelect.selectedIndex = i;
+                                // Auto-load the file
+                                loadSelectedFile();
+                                break;
+                            }
+                        }
+                    }, 100);
+                }
+            }
+        }
+    } catch (error) {
+        console.error('Error restoring from URL params:', error);
     }
 }
 
@@ -398,10 +492,3 @@ function escapeHtml(text) {
 // Make functions globally available
 window.showTab = showTab;
 window.toggleSection = toggleSection;
-
-// Initialize when DOM is loaded
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-} else {
-    init();
-}
